@@ -7,6 +7,9 @@ import { MapPin, Navigation, Shield, ChevronRight, Settings, Loader2, AlertCircl
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import RouteMap from "@/components/route-map"
 import LocationInput from "@/components/location-input"
+import CrimeAnalytics from "@/components/crime-analytics"
+import { Input } from "@/components/ui/input"
+import { parseTableauView } from "@/services/tableau"
 import { calculateRoutes, isGraphHopperConfigured } from "@/services/graphhopper"
 import { saveLocation } from "@/services/savedLocations"
 
@@ -16,10 +19,12 @@ export interface Route {
   distance: string
   time: string
   safetyScore: number
-  crimeScore: number
-  timeScore: number
-  socialScore: number
-  pedestrianScore: number
+  totalRisk: number
+  crimeRisk: number
+  hazardRisk: number
+  assessedAt: string
+  dataFetchedAt: string
+  sources: { policeCalls: number; open311Reports: number }
   coordinates: Array<{ lat: number; lng: number }>
   waypoints: Array<{ name: string; type: string; safe: boolean }>
   color: string
@@ -34,12 +39,28 @@ export default function SafePathApp() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const [journey, setJourney] = useState<{ origin: string; destination: string } | null>(null)
+  const [showDashboardSettings, setShowDashboardSettings] = useState(false)
+  const [tableauUrl, setTableauUrl] = useState(() => {
+    try { return localStorage.getItem("safepath_tableau_view") || process.env.REACT_APP_TABLEAU_VIEW_URL || "" }
+    catch { return process.env.REACT_APP_TABLEAU_VIEW_URL || "" }
+  })
+  const [tableauDraft, setTableauDraft] = useState("")
+  const [tableauError, setTableauError] = useState("")
+  const connectTableau = () => {
+    try {
+      const value = tableauDraft.trim() ? parseTableauView(tableauDraft) : ""
+      localStorage.setItem("safepath_tableau_view", value)
+      setTableauUrl(value); setTableauError(""); setShowDashboardSettings(false)
+    } catch (error) { setTableauError(error instanceof Error ? error.message : "Could not save the dashboard") }
+  }
+
   const handleCalculateRoute = async () => {
     if (!origin || !destination) return
 
-    // Check if GraphHopper API is configured
+    // Check if the backend routing service is configured
     if (!isGraphHopperConfigured()) {
-      setError("GraphHopper API key not configured. Please add REACT_APP_GRAPHHOPPER_API_KEY to your .env file.")
+      setError("Routing service is not configured. Please try again later.")
       return
     }
 
@@ -48,14 +69,16 @@ export default function SafePathApp() {
     setRouteCalculated(false)
 
     try {
-      const result = await calculateRoutes(origin, destination)
+      const plannedJourney = { origin: origin.trim(), destination: destination.trim() }
+      const result = await calculateRoutes(plannedJourney.origin, plannedJourney.destination)
 
       if (!result) {
         throw new Error("Could not calculate routes. Please check your addresses and try again.")
       }
 
+      setJourney(plannedJourney)
       setRoutes(result.routes)
-      setSelectedRouteId(1)
+      setSelectedRouteId(result.routes[0].id)
       setRouteCalculated(true)
 
       // Save locations to localStorage for future use
@@ -86,7 +109,7 @@ export default function SafePathApp() {
                 <p className="text-xs text-muted-foreground font-medium">San Francisco, CA</p>
               </div>
             </div>
-            <Button variant="ghost" size="icon" className="hover:bg-primary/10">
+            <Button variant="ghost" size="icon" aria-label="Dashboard settings" onClick={() => { setTableauDraft(tableauUrl); setTableauError(""); setShowDashboardSettings(v => !v) }}>
               <Settings className="h-5 w-5 text-foreground/70" />
             </Button>
           </div>
@@ -94,6 +117,15 @@ export default function SafePathApp() {
       </header>
 
       <div className="container mx-auto px-4 py-6">
+        {showDashboardSettings && <Card className="p-5 mb-6 space-y-3">
+          <h2 className="font-semibold">Tableau dashboard settings</h2>
+          <p className="text-sm text-muted-foreground">Connect a published Tableau Public dashboard in this browser. Leaving the link empty keeps the built-in crime analytics available.</p>
+          <label htmlFor="tableau-url" className="block text-sm font-medium">Published dashboard URL</label>
+          <Input id="tableau-url" value={tableauDraft} onChange={e => setTableauDraft(e.target.value)} placeholder="https://public.tableau.com/views/YourWorkbook/YourDashboard" />
+          {tableauError && <p role="alert" className="text-sm text-destructive">{tableauError}</p>}
+          <Button onClick={connectTableau}>Save dashboard connection</Button>
+          <a href={`${process.env.PUBLIC_URL || ""}/tableau/sf-crime-incidents.csv`} download className="block text-sm text-primary">Download crime data for Tableau</a>
+        </Card>}
         {/* Top Section - Route Input/Options and Map */}
         <div className="grid gap-6 lg:grid-cols-3 mb-6">
           {/* Left Column - Route Input & Options */}
@@ -137,7 +169,7 @@ export default function SafePathApp() {
                     </>
                   ) : (
                     <>
-                      Find Safest Route
+                      Compare Route Safety
                       <ChevronRight className="ml-2 h-5 w-5" />
                     </>
                   )}
@@ -156,6 +188,16 @@ export default function SafePathApp() {
             {routeCalculated && routes.length > 0 && (
               <Card className="p-6 shadow-lg border-2 border-border/50 bg-white/90 backdrop-blur">
                 <h2 className="mb-5 text-xl font-display font-bold text-foreground">Route Options</h2>
+                <p className="mb-4 text-sm text-muted-foreground">
+                  Incident safety index: higher means less reported risk, not a guarantee of safety.
+                  Based on police calls from the past 72 hours and open 311 safety reports.
+                  Scored {new Date(routes[0].assessedAt).toLocaleTimeString()} using data fetched {new Date(routes[0].dataFetchedAt).toLocaleTimeString()}.
+                </p>
+                {routes[0].sources.policeCalls === 0 && routes[0].sources.open311Reports === 0 && (
+                  <p className="mb-4 text-sm text-muted-foreground">
+                    No matching reports were returned for this area. An empty result does not establish safety.
+                  </p>
+                )}
                 <div className="space-y-3">
                   {routes.map((route) => (
                     <button
@@ -200,14 +242,17 @@ export default function SafePathApp() {
           <div className="lg:col-span-2">
             <RouteMap
               routeCalculated={routeCalculated}
-              origin={origin}
-              destination={destination}
+              origin={journey?.origin}
+              destination={journey?.destination}
               routes={routes}
               selectedRouteId={selectedRouteId}
             />
           </div>
         </div>
 
+        {routeCalculated && selectedRoute && (
+          <CrimeAnalytics route={selectedRoute} tableauUrl={tableauUrl} />
+        )}
       </div>
     </div>
   )

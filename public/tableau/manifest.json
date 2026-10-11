@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "refreshed_at_utc": "2026-10-10T23:52:44.114711+00:00",
+  "rows": 2723,
+  "window_days": 3,
+  "window_hours": 72,
+  "source_type": "police_dispatch_calls",
+  "skipped_rows": 0,
+  "timezone": "America/Los_Angeles",
+  "source": "https://data.sf.gov/resource/gnap-fj3t.json",
+  "fields": [
+    "RecordKey",
+    "ExternalId",
+    "Category",
+    "Neighborhood",
+    "District",
+    "EventDate",
+    "LocalTimestamp",
+    "Hour",
+    "Weekday",
+    "WeekdayNumber",
+    "Latitude",
+    "Longitude",
+    "RecordCount",
+    "SnapshotUTC"
+  ],
+  "scope": "Mapped SF police dispatch calls; calls for service are not confirmed crimes or safety probabilities",
+  "csv_sha256": "6ffd71c5c6be05151435bbb30a748fa1cc98e7cb51687a5892459d55cd627d44"
+}

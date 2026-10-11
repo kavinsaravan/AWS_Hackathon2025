@@ -108,7 +108,7 @@ export default function RouteMap({ routeCalculated, origin, destination, routes,
   const endIcon = createCustomIcon("#06b6d4", "D")
 
   return (
-    <Card className="relative h-[calc(100vh-12rem)] overflow-hidden shadow-lg border-2 border-border/50">
+    <Card className="relative h-[420px] lg:h-[650px] overflow-hidden shadow-lg border-2 border-border/50">
       <MapContainer
         center={defaultCenter}
         zoom={defaultZoom}
@@ -211,7 +211,7 @@ export default function RouteMap({ routeCalculated, origin, destination, routes,
         <div className="absolute bottom-4 left-4 z-[1000]">
           <Badge className="gradient-primary text-white shadow-glow px-3 py-1.5">
             <div className="mr-2 h-2 w-2 animate-pulse rounded-full bg-white" />
-            Live Map
+            Route Map
           </Badge>
         </div>
       )}
