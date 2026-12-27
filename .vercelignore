@@ -1,6 +1,5 @@
 backend/
 lambda-package/
-infrastructure/
 scripts/
 docs/
 lambda-deployment.zip

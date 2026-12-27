@@ -48,7 +48,6 @@ test('rank by backend risk, preserving geometry and identifying actual fastest',
   assert.equal(result.routes[2].name, 'Fastest Route');
   assert.equal(result.routes[0].coordinates[0].lat, 37.78);
   assert.equal(result.routes[0].safetyScore, 100);
-  assert.equal(result.routes[0].waypoints.length, 0);
   const scoring = f.calls.find(call => call.url.endsWith('/score-routes'));
   assert.equal(scoring.url, 'https://fixture.invalid/prod/score-routes');
   assert.equal(scoring.options.method, 'POST');

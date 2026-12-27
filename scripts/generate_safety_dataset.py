@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """
 SafePath SF Dataset Generator
-Generates a CSV dataset for pedestrian safety classification with street segments
+Historical NumPy/Pandas feature-analysis prototype. Includes synthetic infrastructure
+features and heuristic labels; it is not the active route scorer or a validated
+safety/route-accuracy benchmark. Use safety_dataset.py for reproducible measured
+location features.
 """
 
 import pandas as pd
@@ -12,10 +15,6 @@ from datetime import datetime, timedelta
 import random
 from typing import Dict, List, Tuple
 import os
-from dotenv import load_dotenv
-
-# Load environment variables
-load_dotenv()
 
 class SFSafetyDatasetGenerator:
     def __init__(self):

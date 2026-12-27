@@ -11,9 +11,6 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from analyze_sample_coverage import SampleAnalyzer
 from safety_dataset import (SafetyDatasetGenerator, DatasetSourceError, FIELDS, SpatialIndex, fetch_records)
-from generate_final_dataset import FinalSafetyDataset
-from generate_production_dataset import OptimizedSafetyDatasetGenerator
-from generate_statistical_dataset import StatisticalSafetyDataset
 
 NOW = datetime(2026,10,9,19,tzinfo=timezone.utc)
 CRIME = {'latitude':'37.77','longitude':'-122.42','incident_category':'Assault'}
@@ -84,15 +81,15 @@ class DatasetTests(unittest.TestCase):
             self.assertTrue(all(a.is_land(*point) for point in points))
         with self.assertRaises(ValueError):a.sample_points(0)
 
-    def test_all_export_wrappers_keep_features_and_metadata(self):
-        for cls in [SafetyDatasetGenerator,FinalSafetyDataset,OptimizedSafetyDatasetGenerator,StatisticalSafetyDataset]:
-            with self.subTest(cls=cls.__name__),tempfile.TemporaryDirectory() as folder:
-                generator=fixture(cls)
-                rows=generator.generate_dataset(7,fetch=False)
+    def test_canonical_export_keeps_features_and_metadata(self):
+        for count in [1, 7, 101]:
+            with self.subTest(count=count),tempfile.TemporaryDirectory() as folder:
+                generator=fixture()
+                rows=generator.generate_dataset(count,fetch=False)
                 path=Path(generator.save_dataset(rows,str(Path(folder)/'dataset.csv')))
                 with path.open() as stream:
                     saved=list(csv.DictReader(stream))
-                self.assertEqual(len(saved),7)
+                self.assertEqual(len(saved),count)
                 self.assertEqual(list(saved[0]),FIELDS)
                 self.assertTrue(all(-123<float(row['longitude'])<-122 for row in saved))
                 metadata=json.loads(path.with_suffix('.metadata.json').read_text())
@@ -108,7 +105,7 @@ class DatasetTests(unittest.TestCase):
             with self.assertRaises(ValueError):generator.save_dataset([0,1],str(path))
 
     def test_no_forced_unsafe_percentile_or_random_night_labels(self):
-        generator=fixture(FinalSafetyDataset)
+        generator=fixture()
         generator.crime_data=[];generator.calls_data=[];generator.hazards_data=[]
         rows=generator.generate_dataset(20,fetch=False)
         self.assertTrue(all(row['is_unsafe']==0 for row in rows))
@@ -134,7 +131,7 @@ class DatasetTests(unittest.TestCase):
         with self.assertRaises(DatasetSourceError):
             SafetyDatasetGenerator().generate_dataset(10, fetch=False)
         with self.assertRaises(ValueError):
-            FinalSafetyDataset().generate_dataset(0, fetch=False)
+            SafetyDatasetGenerator().generate_dataset(0, fetch=False)
 
     def test_unusable_coordinates_fail_instead_of_safe_labels(self):
         with self.assertRaises(DatasetSourceError):SpatialIndex([{'latitude':'bad','longitude':None}])

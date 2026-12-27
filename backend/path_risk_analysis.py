@@ -4,9 +4,7 @@ Scores are a relative index of reported incidents, not a probability of safety.
 DataSF timestamps without an offset are interpreted in America/Los_Angeles.
 """
 
-import json
 import math
-import os
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -17,7 +15,6 @@ import requests
 CRIME_API_URL = 'https://data.sf.gov/resource/gnap-fj3t.json'
 API_311_URL = 'https://data.sf.gov/resource/vw6y-z8j6.json'
 SF_TIMEZONE = ZoneInfo('America/Los_Angeles')
-S3_BUCKET_NAME = os.environ.get('S3_BUCKET_NAME', 'my-path-risk-data')
 
 
 class IncidentDataUnavailable(RuntimeError):
@@ -92,14 +89,6 @@ def fetch_311_data(area_bounds, api_key=None):
                          "'Encampment', 'Encampments', 'Aggressive/Threatening')",
                          'point_geom', 'service_request_id ASC', api_key,
                          'requested_datetime,status_description,service_name,point_geom')
-
-
-def save_to_s3(data, bucket_name, key):
-    # Keep cloud clients out of the scoring module's import path.
-    import boto3
-    boto3.client('s3').put_object(Bucket=bucket_name, Key=key,
-                                Body=json.dumps(data), ContentType='application/json')
-    return True
 
 
 def assign_risk(incident, incident_type):
@@ -227,21 +216,3 @@ def calculate_risk_score(path, incidents, incident_type, current_time=None):
         distance = segment_index.distance(coords)
         total_risk += magnitude ** 2 * math.exp(-(distance ** 2) / 0.02)
     return total_risk
-
-
-def find_lowest_risk_paths(polypaths, area_bounds=None, crime_api_key=None, api_311_key=None):
-    if not polypaths:
-        return []
-    if area_bounds is None:
-        points = [point for path in polypaths for point in path]
-        if not points:
-            raise ValueError('Paths must contain coordinates')
-        area_bounds = {'north': max(p[0] for p in points) + 0.01,
-                       'south': min(p[0] for p in points) - 0.01,
-                       'east': max(p[1] for p in points) + 0.013,
-                       'west': min(p[1] for p in points) - 0.013}
-    now = datetime.now(timezone.utc)
-    crimes = fetch_crime_data(area_bounds, crime_api_key, now)
-    hazards = fetch_311_data(area_bounds, api_311_key)
-    return sorted(polypaths, key=lambda path: calculate_risk_score(path, crimes, 'crime', now)
-                  + calculate_risk_score(path, hazards, '311', now))[:3]

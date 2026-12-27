@@ -44,19 +44,14 @@ Traditional navigation apps optimize for speed and distance but ignore critical 
 │  • 2M+ datasets available (4 actively used)                 │
 └─────────────────────────────────────────────────────────────┘
 
-GitHub Actions (Weekly Dashboard Refresh)
-          ↓
-┌─────────────────────────────────────────────────────────────┐
-│  72-hour Analytics Export (CSV + JSON) → public/            │
-└─────────────────────────────────────────────────────────────┘
 ```
 
 ## 🔧 Tech Stack
 
 ### Backend (AWS Serverless)
 - **AWS Lambda** - Python 3.11 & Node.js serverless functions
-- **DynamoDB** - Caches API data with 3-day TTL
-- **S3** - Backup storage for crime/hazard data
+- **DynamoDB** - Stores data freshness metadata and snapshot publication pointers
+- **S3** - Primary storage for safety data snapshots and daily/weekly analytics exports
 - **API Gateway v2** - HTTP API endpoints with CORS
 - **EventBridge** - 5-min safety refresh, daily analytics export
 - **CloudFormation** - Infrastructure as Code
@@ -77,68 +72,11 @@ GitHub Actions (Weekly Dashboard Refresh)
 - **NumPy + Pandas** - Data processing
 - **Geopy** - Geospatial calculations
 
-### Data Sources (All Free)
+### Data Sources
 - **SF Crime Data (gnap-fj3t)** - data.sfgov.org, 5-min refresh
 - **311 Service Requests (vw6y-z8j6)** - Real-time updates
 - **GraphHopper API** - Routing and geocoding (free tier)
 - **2M+ DataSF datasets available** (4 actively used)
-
-## ✨ Key Features
-
-### 🛡️ Intelligent Safety Scoring
-- **Physics-inspired risk algorithm** with time and distance decay
-- **3-tier incident classification**: High (robbery, assault), Medium (theft), Low (suspicious activity)
-- **Multi-factor analysis**: Environmental (25%), Social (20%), Infrastructure (15%), Temporal (15%), Crime (15%), Real-time (10%)
-
-### 🗺️ Route Comparison
-- **Up to 3 distinct route alternatives**:
-  - **Lowest Reported Risk** (green) - Lowest incident risk among returned candidates
-  - **Alternative Route** (blue) - Additional candidate for comparison
-  - **Fastest Route** (amber, or green if also lowest risk) - Lowest travel time among returned candidates
-- Side-by-side comparison with metrics
-- Visual map display with color-coded routes
-
-### 📊 Crime Analytics Dashboard
-- **72-hour police dispatch data visualization**
-- **Interactive bar charts** showing most reported call types by category
-- **Route-area vs citywide toggle** for contextual comparison
-- **Real-time incident metrics** with Recharts visualization
-- **Category-based analysis** of crime patterns
-
-### 📊 Real-Time Data Integration
-- **Hourly crime data refresh** via Lambda automation
-- **15-minute 311 hazard updates**
-- **5-minute active police call updates**
-- **3-day DynamoDB cache** with automatic TTL
-- **SHA256 deduplication** to prevent duplicates
-
-### Machine Learning Models
-- **30+ input features**: User profile, route characteristics, temporal factors
-- **Binary classification**: Predicts user route preference
-- **Comprehensive analyzer**: 6 risk dimensions with specific warnings
-
-### 🔴 Crime Hotspot Detection
-- **DBSCAN clustering algorithm**: Identifies statistically significant clusters of unsafe areas
-- **Risk-level classification**: Auto-classifies hotspots as High/Medium/Low based on severity
-- **Interactive visualization**: Click hotspots on map for detailed crime breakdown
-- **Configurable parameters**: Adjust cluster size (eps) and density (min_samples)
-- **Real-time updates**: Hotspots recalculated from latest crime data
-- **Optional map layer**: Toggle visibility without affecting route display
-
-## 🔌 API Endpoints
-
-The backend exposes the following REST API endpoints via AWS API Gateway v2:
-
-| Method | Path | Handler | Purpose |
-|--------|------|---------|---------|
-| `POST` | `/routing/geocode` | Node.js Lambda | Address → SF coordinates (GraphHopper) |
-| `POST` | `/routing/route` | Node.js Lambda | Coordinates → Walking paths (GraphHopper) |
-| `POST` | `/score-routes` | Python Lambda | **Main feature**: Score routes for safety |
-| `GET` | `/analytics.csv` | Python Lambda | Daily dispatch CSV export (gzipped) |
-| `GET` | `/analytics-summary` | Python Lambda | Daily analytics summary (JSON) |
-| `GET` | `/analytics-manifest` | Python Lambda | Analytics metadata & schema |
-| `POST` | `/fetch-new` | Python Lambda | Legacy generic API ingestion |
-| `GET` | `/data` | Python Lambda | Legacy cached data retrieval |
 
 ## 🚀 Getting Started
 
@@ -248,7 +186,7 @@ Where:
 
 **Risk Classification:**
 - **Level 3 (High)**: Robbery, Assault, Weapons (72-hour decay)
-- **Level 2 (Medium)**: Theft, Fights, Harassment (24-hour decay)
+- **Level 2 (Medium)**: Purse snatching, Burglary (24-hour decay)
 - **Level 1 (Low)**: Suspicious activity, Encampments (no time decay)
 
 **Route Safety Score:**
@@ -263,25 +201,6 @@ safety_score = round(100 / (1 + total_risk), 1)  # 0-100 scale
 - **SF bounds enforcement**: 37.70-37.83 lat, -122.53 to -122.35 lng
 - **1 km cutoff**: Incidents >1 km away are ignored (below detection threshold)
 - **Local planar projection**: Appropriate coordinate transformation for San Francisco
-
-## 📊 Data Pipeline
-
-```
-DataSF (2M+ files available)
-    ↓
-Filter to 4 essential datasets (~125MB)
-    ↓
-AWS Lambda (scheduled hourly)
-    ↓
-    ├─→ DynamoDB Cache (3-day TTL)
-    └─→ S3 Backup Storage (timestamped backups)
-    ↓
-API Gateway → Frontend App
-    ↓
-ML Model Analysis
-    ↓
-Route Recommendations
-```
 
 ## 🔑 Environment Variables
 
@@ -324,9 +243,4 @@ cd scripts && python -m pytest tests/
 
 # Node.js tests (27 tests)
 cd backend/graphhopper-proxy && npm test
-```
-
-### Lint Code
-```bash
-npm run lint
 ```

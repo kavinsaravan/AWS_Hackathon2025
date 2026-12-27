@@ -24,7 +24,6 @@ export interface Route {
   dataFetchedAt: string
   sources: { policeCalls: number; open311Reports: number }
   coordinates: Array<{ lat: number; lng: number }>
-  waypoints: Array<{ name: string; type: string; safe: boolean }>
   color: string
 }
 
@@ -54,10 +53,6 @@ export default function SafePathApp() {
     try {
       const plannedJourney = { origin: origin.trim(), destination: destination.trim() }
       const result = await calculateRoutes(plannedJourney.origin, plannedJourney.destination)
-
-      if (!result) {
-        throw new Error("Could not calculate routes. Please check your addresses and try again.")
-      }
 
       setJourney(plannedJourney)
       setRoutes(result.routes)

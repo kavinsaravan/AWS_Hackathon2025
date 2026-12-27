@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'infrastructure'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
 from cloudformation_tools import load_template
 from aws_deployment import AWSClient, AWSCommandError, new_backup, private_json
 
@@ -87,7 +87,7 @@ if __name__=='__main__':
     parser.add_argument('--account',required=True);parser.add_argument('--api-id',required=True)
     parser.add_argument('--region',default='us-east-1');parser.add_argument('--stack-name',default='safepath-daily-analytics')
     parser.add_argument('--lambda-zip',type=Path,required=True);parser.add_argument('--backup-dir',type=Path,required=True)
-    parser.add_argument('--template',type=Path,default=Path(__file__).resolve().parents[1]/'infrastructure/daily-analytics-template.yaml')
+    parser.add_argument('--template',type=Path,default=Path(__file__).resolve().parents[1]/'backend/daily-analytics-template.yaml')
     parser.add_argument('--apply',action='store_true');options=parser.parse_args()
     options.lambda_zip=options.lambda_zip.resolve();options.template=options.template.resolve()
     deploy(options)

@@ -1,6 +1,23 @@
 export interface AnalyticsBounds { north: number; south: number; east: number; west: number }
 export interface CrimeCell { south: number; north: number; west: number; east: number; count: number; categories: Array<[string, number]>; days: Array<[string, number]> }
-export interface CrimeSnapshot { version: number; refreshedUTC: string; windowDays: number; geocodedRecords: number; dates: string[]; cells: CrimeCell[] }
+export interface CrimeSnapshot { version: number; refreshedUTC: string; windowDays: number; geocodedRecords: number; dates: string[]; cells: CrimeCell[]; stale?: boolean }
+
+export async function fetchWeeklySnapshot(signal: AbortSignal): Promise<CrimeSnapshot> {
+  const endpoint = process.env.REACT_APP_API_ENDPOINT?.replace(/\/+$/, "")
+  if (!endpoint) throw new Error("Analytics service is not configured")
+  const response = await fetch(`${endpoint}/weekly-analytics-summary`, { signal })
+  if (!response.ok) throw new Error("Weekly analytics unavailable")
+  const data = await response.json()
+  if (data.version !== 1 || !Array.isArray(data.cells) || !Array.isArray(data.dates) ||
+      !Number.isFinite(Date.parse(data.refreshedUTC)) || !Number.isInteger(data.geocodedRecords) || data.geocodedRecords < 1) {
+    throw new Error("Invalid weekly analytics")
+  }
+  return data
+}
+
+export function isSnapshotStale(snapshot: CrimeSnapshot, now = Date.now()): boolean {
+  return snapshot.stale === true || now - Date.parse(snapshot.refreshedUTC) > 8 * 86400000
+}
 
 export function summarizeCrimeArea(snapshot: CrimeSnapshot, bounds?: AnalyticsBounds) {
   const cells = snapshot.cells.filter(cell => !bounds ||

@@ -3,7 +3,7 @@ import { BarChart3, Loader2 } from "lucide-react"
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line } from "recharts"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { routeArea, summarizeCrimeArea, type CrimeSnapshot } from "@/services/crimeAnalytics"
+import { fetchWeeklySnapshot, isSnapshotStale, routeArea, summarizeCrimeArea, type CrimeSnapshot } from "@/services/crimeAnalytics"
 import type { Route } from "./safe-path-app"
 
 export default function CrimeAnalytics({ route }: { route: Route }) {
@@ -12,13 +12,12 @@ export default function CrimeAnalytics({ route }: { route: Route }) {
   const [citywide, setCitywide] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
-    fetch(`${process.env.PUBLIC_URL || ""}/safety-analytics.json`, { signal: controller.signal })
-      .then(r => { if (!r.ok) throw new Error("Analytics unavailable"); return r.json() })
-      .then(data => {
-        if (data.version !== 1 || !Array.isArray(data.cells) || !Array.isArray(data.dates) || !Number.isFinite(Date.parse(data.refreshedUTC))) throw new Error("Invalid analytics")
-        setSnapshot(data)
-      }).catch(err => { if (err.name !== "AbortError") setError(true) })
-    return () => controller.abort()
+    let disposed = false
+    const timeout = setTimeout(() => controller.abort(), 15000)
+    fetchWeeklySnapshot(controller.signal).then(setSnapshot)
+      .catch(() => { if (!disposed) setError(true) })
+      .finally(() => clearTimeout(timeout))
+    return () => { disposed = true; clearTimeout(timeout); controller.abort() }
   }, [])
   const bounds = useMemo(() => citywide ? undefined : routeArea(route.coordinates), [citywide, route.coordinates])
   const summary = useMemo(() => snapshot ? summarizeCrimeArea(snapshot, bounds) : null, [snapshot, bounds])
@@ -55,7 +54,10 @@ export default function CrimeAnalytics({ route }: { route: Route }) {
               </LineChart></ResponsiveContainer>
             </div></div>
           </div>}
-        <p className="text-xs text-muted-foreground mt-5">{snapshot ? `Dispatch snapshot updated ${new Date(snapshot.refreshedUTC).toLocaleString()}. ` : ""}Dashboard snapshot refreshes weekly on Mondays. Includes dispatch calls with usable SF coordinates. Calls for service are not confirmed crimes. Area boundaries are approximate. Recent days may be incomplete due to reporting delays. The route index uses AWS dispatch and 311 reports separately from this dispatch snapshot; neither guarantees personal safety.</p>
+        {snapshot && isSnapshotStale(snapshot) && (
+          <p role="status" className="text-sm text-amber-700 mt-5">The weekly refresh is overdue. Showing the last successfully published snapshot.</p>
+        )}
+        <p className="text-xs text-muted-foreground mt-5">{snapshot ? `Dispatch snapshot updated ${new Date(snapshot.refreshedUTC).toLocaleString()}. ` : ""}AWS publishes a 72-hour dispatch snapshot every Monday at 9 AM Pacific. Includes dispatch calls with usable SF coordinates. Calls for service are not confirmed crimes. Area boundaries are approximate. Recent days may be incomplete due to reporting delays. The route index uses AWS dispatch and 311 reports separately from this dispatch snapshot; neither guarantees personal safety.</p>
       </Card>
     </section>
   )

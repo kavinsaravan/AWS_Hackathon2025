@@ -121,7 +121,8 @@ def save_geojson(result, filename):
     detector = HotspotDetector()
     geojson = detector.to_geojson(result['hotspots'])
 
-    output_path = os.path.join(os.path.dirname(__file__), '..', 'public', filename)
+    output_path = os.path.join(os.path.dirname(__file__), '..', 'data', 'hotspots', filename)
+    os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
     with open(output_path, 'w') as f:
         json.dump(geojson, f, indent=2)
@@ -175,7 +176,7 @@ def main():
 
     print("\n✅ Testing complete!")
     print("\n📝 Next steps:")
-    print("   1. Review GeoJSON files in /public directory")
+    print("   1. Review GeoJSON files in data/hotspots/")
     print("   2. Visualize at https://geojson.io")
     print("   3. Adjust eps_km and min_samples if needed")
     print("   4. Deploy to AWS Lambda")

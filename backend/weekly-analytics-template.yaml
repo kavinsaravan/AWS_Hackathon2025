@@ -1,0 +1,142 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Weekly SafePath dispatch snapshots in private S3, independent of Git publication
+Parameters:
+  ExistingApiId:
+    Type: String
+  ExistingDataBucket:
+    Type: String
+  ExistingCacheTable:
+    Type: String
+    Default: ApiDataCache
+  DeploymentKey:
+    Type: String
+  DataSfToken:
+    Type: String
+    NoEcho: true
+    Default: ''
+Resources:
+  AnalyticsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Effect: Allow
+          Principal: {Service: lambda.amazonaws.com}
+          Action: sts:AssumeRole
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+      - PolicyName: AnalyticsObjectsOnly
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+          - Effect: Allow
+            Action: [s3:GetObject, s3:PutObject]
+            Resource: !Sub arn:aws:s3:::${ExistingDataBucket}/analytics-weekly/*
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem]
+            Resource: !Sub arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ExistingCacheTable}
+            Condition:
+              ForAllValues:StringEquals:
+                dynamodb:LeadingKeys: ['analytics-weekly:sf:v1']
+  AnalyticsLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: SafePathWeeklyAnalytics
+      Runtime: python3.11
+      Handler: lambda_weekly_analytics.lambda_handler
+      Role: !GetAtt AnalyticsRole.Arn
+      Timeout: 240
+      MemorySize: 512
+      Code: {S3Bucket: !Ref ExistingDataBucket, S3Key: !Ref DeploymentKey}
+      Environment:
+        Variables:
+          S3_BUCKET_NAME: !Ref ExistingDataBucket
+          DYNAMODB_TABLE_NAME: !Ref ExistingCacheTable
+          DATASF_API_KEY: !Ref DataSfToken
+  AsyncInvocationConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref AnalyticsLambda
+      Qualifier: $LATEST
+      MaximumEventAgeInSeconds: 3600
+      MaximumRetryAttempts: 2
+  WeeklyScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name: safepath-weekly-analytics
+  ScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+        - Effect: Allow
+          Principal: {Service: scheduler.amazonaws.com}
+          Action: sts:AssumeRole
+          Condition:
+            StringEquals:
+              aws:SourceAccount: !Ref AWS::AccountId
+            ArnEquals:
+              aws:SourceArn: !GetAtt WeeklyScheduleGroup.Arn
+      Policies:
+      - PolicyName: InvokeWeeklyAnalyticsOnly
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+          - Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource: !GetAtt AnalyticsLambda.Arn
+  WeeklyRefreshSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: SafePathWeeklyDispatchRefresh
+      GroupName: !Ref WeeklyScheduleGroup
+      ScheduleExpression: cron(0 9 ? * MON *)
+      ScheduleExpressionTimezone: America/Los_Angeles
+      FlexibleTimeWindow: {Mode: 'OFF'}
+      State: ENABLED
+      Target:
+        Arn: !GetAtt AnalyticsLambda.Arn
+        RoleArn: !GetAtt ScheduleRole.Arn
+        Input: '{"action":"refresh-weekly-analytics"}'
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 3600
+          MaximumRetryAttempts: 2
+  AnalyticsIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ExistingApiId
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt AnalyticsLambda.Arn
+      PayloadFormatVersion: '2.0'
+  AnalyticsCsvRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ExistingApiId
+      RouteKey: GET /weekly-analytics.csv
+      Target: !Sub integrations/${AnalyticsIntegration}
+  AnalyticsSummaryRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ExistingApiId
+      RouteKey: GET /weekly-analytics-summary
+      Target: !Sub integrations/${AnalyticsIntegration}
+  AnalyticsManifestRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ExistingApiId
+      RouteKey: GET /weekly-analytics-manifest
+      Target: !Sub integrations/${AnalyticsIntegration}
+  ApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AnalyticsLambda
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ExistingApiId}/*/GET/weekly-analytics*
+Outputs:
+  CsvUrl:
+    Value: !Sub https://${ExistingApiId}.execute-api.${AWS::Region}.amazonaws.com/prod/weekly-analytics.csv
+  SummaryUrl:
+    Value: !Sub https://${ExistingApiId}.execute-api.${AWS::Region}.amazonaws.com/prod/weekly-analytics-summary

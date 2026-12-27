@@ -14,14 +14,6 @@ interface RouteMapProps {
   selectedRouteId?: number
 }
 
-// Fix for default marker icons in React-Leaflet
-delete (L.Icon.Default.prototype as any)._getIconUrl
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-})
-
 // Custom icons for start and destination
 const createCustomIcon = (color: string, text: string) => {
   return L.divIcon({
@@ -50,34 +42,6 @@ const createCustomIcon = (color: string, text: string) => {
     iconSize: [36, 36],
     iconAnchor: [18, 36],
     popupAnchor: [0, -36],
-  })
-}
-
-const createWaypointIcon = (safe: boolean) => {
-  const color = safe ? "#10b981" : "#f59e0b"
-  const symbol = safe ? "✓" : "!"
-
-  return L.divIcon({
-    className: "waypoint-marker",
-    html: `
-      <div style="
-        background: ${color};
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
-        border: 2px solid white;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.2);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: white;
-        font-weight: bold;
-        font-size: 14px;
-      ">${symbol}</div>
-    `,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    popupAnchor: [0, -14],
   })
 }
 
@@ -171,36 +135,6 @@ export default function RouteMap({ routeCalculated, origin, destination, routes,
                   </Marker>
                 </>
               )
-            })()}
-
-            {/* Waypoint markers for selected route */}
-            {(() => {
-              const selectedRoute = routes.find((r) => r.id === selectedRouteId)
-              if (!selectedRoute) return null
-
-              return selectedRoute.waypoints.map((waypoint, index) => {
-                // Calculate waypoint position along the route
-                const waypointIndex = Math.floor(
-                  (index + 1) * (selectedRoute.coordinates.length / (selectedRoute.waypoints.length + 1))
-                )
-                const coord = selectedRoute.coordinates[waypointIndex]
-
-                return (
-                  <Marker
-                    key={index}
-                    position={[coord.lat, coord.lng]}
-                    icon={createWaypointIcon(waypoint.safe)}
-                  >
-                    <Popup>
-                      <div className="font-semibold">{waypoint.name}</div>
-                      <div className="text-sm text-muted-foreground">{waypoint.type}</div>
-                      <div className={`text-xs font-semibold mt-1 ${waypoint.safe ? "text-green-600" : "text-yellow-600"}`}>
-                        {waypoint.safe ? "Safe Area" : "Use Caution"}
-                      </div>
-                    </Popup>
-                  </Marker>
-                )
-              })
             })()}
           </>
         )}

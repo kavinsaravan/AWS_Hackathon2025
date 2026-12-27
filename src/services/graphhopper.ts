@@ -37,7 +37,6 @@ interface GeocodingResult {
       lat: number
       lng: number
     }
-    name: string
   }>
 }
 
@@ -77,7 +76,7 @@ export async function geocodeAddress(address: string): Promise<{ lat: number; ln
 export async function calculateRoutes(
   origin: string,
   destination: string
-): Promise<{ routes: Route[]; originCoords: { lat: number; lng: number }; destCoords: { lat: number; lng: number } } | null> {
+): Promise<{ routes: Route[] }> {
   try {
     // Step 1: Geocode origin and destination
     const originCoords = await geocodeAddress(origin)
@@ -128,15 +127,12 @@ export async function calculateRoutes(
         dataFetchedAt: assessment.dataFetchedAt,
         sources: assessment.sources,
         coordinates: candidates[risk.id - 1].coordinates,
-        waypoints: [],
         color: index === 0 ? "#10b981" : isFastest ? "#f59e0b" : "#3b82f6",
       }
     })
 
     return {
       routes,
-      originCoords,
-      destCoords,
     }
   } catch (error) {
     console.error("GraphHopper routing error:", error)

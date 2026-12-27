@@ -50,6 +50,7 @@ Thumbs.db
 data/
 
 # Lambda deployment packages (too large for git)
+/lambda-layer/
 backend/lambda-hotspot-package/
 backend/*.zip
 *.zip
@@ -57,3 +58,7 @@ backend/*.zip
 # Local project documentation
 /Projects.MD
 /PROJECT.MD
+
+# Python bytecode
+__pycache__/
+*.py[cod]
